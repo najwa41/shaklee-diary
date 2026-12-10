@@ -1,4 +1,4 @@
-const CACHE_NAME = 'shaklee-diary-v3';
+const CACHE_NAME = 'shaklee-diary-v4';
 const ASSETS = [
   './',
   './index.html',
