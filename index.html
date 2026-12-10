@@ -307,23 +307,36 @@ $('w-tarikh').value=ymd(new Date());$('r-tarikh').value=ymd(new Date());$('w-bul
   const BL = ['Januari', 'Februari', 'Mac', 'April', 'Mei', 'Jun', 'Julai', 'Ogos', 'September', 'Oktober', 'November', 'Disember'];
   const RATIO = 3.4;
   const SASARAN = 2500;
+  // Tier cash rebate ditentukan oleh GUV (Group UV), BUKAN PUV. Sama seperti website Shaklee.
   const TIERS = [[150, 5], [300, 8], [600, 11], [1200, 14], [2000, 17], [3000, 21]];
   const bulanSkrg = () => { const n = new Date(); return n.getFullYear() + '-' + String(n.getMonth() + 1).padStart(2, '0'); };
   const label = m => { const [y, mo] = m.split('-').map(Number); return BL[mo - 1] + ' ' + y; };
   const hari = () => { const n = new Date(); return n.getFullYear() + '-' + String(n.getMonth() + 1).padStart(2, '0') + '-' + String(n.getDate()).padStart(2, '0'); };
-  const V = () => { if (!D.vrg) D.vrg = {}; const v = D.vrg; v.orders = v.orders || []; v.cust = v.cust || []; v.chal = v.chal || []; v.tgt = v.tgt || {}; v.man = v.man || {}; v.manPv = v.manPv || {}; v.nama = v.nama || ''; return v; };
+  const V = () => { if (!D.vrg) D.vrg = {}; const v = D.vrg; v.orders = v.orders || []; v.cust = v.cust || []; v.chal = v.chal || []; v.tgt = v.tgt || {}; v.man = v.man || {}; v.manG = v.manG || {}; v.manPv = v.manPv || {}; v.manGpv = v.manGpv || {}; v.nama = v.nama || ''; return v; };
   const tst = t => { try { toast(t); } catch (e) { } };
   let M = bulanSkrg(), cur = 'hari', prev = 'lagi';
 
+  // PUV/PPV = personal. GUV/GPV = group (personal + downline).
+  // Angka asas diisi dari website Shaklee (Tetapan). Order yang direkod dalam app ditambah di atasnya.
   function stat(m) {
     const v = V(), L = v.orders.filter(o => String(o.t).slice(0, 7) === m);
     const man = Number(v.man[m]) || 0;
-    const uv = L.reduce((a, o) => a + (Number(o.uv) || 0), 0) + man;
+    const uvOrder = L.reduce((a, o) => a + (Number(o.uv) || 0), 0);
     const pvOrder = L.reduce((a, o) => a + (Number(o.pv) || 0), 0);
-    const mpv = v.manPv[m];
-    const pv = pvOrder + (mpv !== undefined ? (Number(mpv) || 0) : man * RATIO);
+
+    const puv = man + uvOrder;
+    const gAda = v.manG[m] !== undefined;
+    const baseG = gAda ? (Number(v.manG[m]) || 0) : man;   // GUV kosong = sama dengan PUV
+    const guv = baseG + uvOrder;
+
+    const mpv = v.manPv[m], mgpv = v.manGpv[m];
+    const basePv = mpv !== undefined ? (Number(mpv) || 0) : man * RATIO;
+    const baseGpv = mgpv !== undefined ? (Number(mgpv) || 0) : (gAda ? baseG * RATIO : basePv);
+    const ppv = basePv + pvOrder;
+    const gpv = baseGpv + pvOrder;
+
     const untung = L.reduce((a, o) => a + (o.jenis === 'Jualan' ? (Number(o.retail) || 0) - (Number(o.member) || 0) : 0), 0);
-    return { L, uv, pv, pvOrder, untung, man };
+    return { L, puv, guv, ppv, gpv, uvOrder, pvOrder, untung };
   }
   const tier = uv => { let t = null; TIERS.forEach(x => { if (uv >= x[0]) t = x; }); return t; };
   function hariTinggal(m) {
@@ -343,6 +356,7 @@ $('w-tarikh').value=ymd(new Date());$('r-tarikh').value=ymd(new Date());$('w-bul
     '.vr-bar{height:12px;background:rgba(255,255,255,.25);border-radius:8px;overflow:hidden;margin-bottom:8px}.vr-bar i{display:block;height:100%;background:#ffd6ea;border-radius:8px}' +
     '.vr-g{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px}' +
     '.vr-c{background:#fff;border:1.5px solid #ead0f5;border-radius:20px;padding:14px}.vr-c p{font-size:12px;color:#7a5a8c}.vr-c h2{font-size:24px;color:#6a2d96;margin:6px 0 2px}.vr-c small{font-size:11px;color:#7a5a8c}' +
+    '.vr-c small.vr-est{display:block;font-size:19px;font-weight:800;color:#d9468f;margin-top:2px}' +
     '.vr-t{display:flex;align-items:center;gap:10px;border:1.5px solid #ead0f5;border-radius:16px;padding:11px 12px;margin-bottom:8px;font-size:13px;background:#fff}' +
     '.vr-t.ok{background:#f1e3fb;border-color:#d9b9f0}.vr-t.nx{border-color:#ff7eb6;background:#fff0f7}' +
     '.vr-ck{width:22px;height:22px;border-radius:50%;border:2px solid #dcc0ee;display:flex;align-items:center;justify-content:center;font-size:12px;color:#fff;flex:none}.vr-t.ok .vr-ck{background:#9b4dca;border-color:#9b4dca}' +
@@ -364,14 +378,14 @@ $('w-tarikh').value=ymd(new Date());$('r-tarikh').value=ymd(new Date());$('w-bul
     '<label>Item / nota</label><input id="vo-i" placeholder="Cth: Vita-Lea 2 botol">' +
     '<div class="row"><div><label>Harga retail (RM)</label><input type="number" id="vo-r" inputmode="decimal"></div><div><label>Harga member (RM)</label><input type="number" id="vo-m" inputmode="decimal"></div></div>' +
     '<div class="row"><div><label>PV (RM)</label><input type="number" id="vo-p" inputmode="decimal" oninput="vrPv()"></div><div><label>UV</label><input type="number" id="vo-u" inputmode="decimal"></div></div>' +
-    '<p class="small">UV dicadangkan automatik daripada PV (PV ÷ 3.4). Ubah mengikut resit rasmi jika berbeza. Selepas simpan, UV, PV dan untung bulan ini bertambah sendiri.</p>' +
+    '<p class="small">UV dicadangkan automatik daripada PV (PV ÷ 3.4). Ubah mengikut resit rasmi jika berbeza. Selepas simpan, PUV, GUV, PPV, GPV dan untung bulan ini bertambah sendiri. Kalau order ini sudah masuk dalam angka website yang anda isi di Tetapan, jangan simpan lagi di sini (nanti dikira dua kali).</p>' +
     '<div class="btns"><button class="btn" onclick="vrOrder()">💾 Simpan Order</button></div></div>' +
     '<div class="card"><h3>📦 Order Bulan Ini</h3><div id="vo-l"></div></div>');
 
   mk('chal', bar() +
     '<div class="card"><h3>🏆 Tambah Challenge</h3>' +
     '<label>Tajuk</label><input id="vc-t" placeholder="Cth: Kejar 600 UV">' +
-    '<div class="row"><div><label>Jenis</label><select id="vc-j"><option value="uv">Auto: jumlah UV</option><option value="order">Auto: bilangan order</option><option value="manual">Manual (tekan +1)</option></select></div><div><label>Sasaran</label><input type="number" id="vc-s" inputmode="decimal"></div></div>' +
+    '<div class="row"><div><label>Jenis</label><select id="vc-j"><option value="uv">Auto: jumlah GUV</option><option value="puv">Auto: jumlah PUV</option><option value="order">Auto: bilangan order</option><option value="manual">Manual (tekan +1)</option></select></div><div><label>Sasaran</label><input type="number" id="vc-s" inputmode="decimal"></div></div>' +
     '<label>Ganjaran / nota</label><input id="vc-g" placeholder="Cth: Makan sedap kalau capai">' +
     '<div class="btns"><button class="btn" onclick="vrChal()">💾 Simpan</button></div></div>' +
     '<div id="vc-l"></div>');
@@ -386,10 +400,11 @@ $('w-tarikh').value=ymd(new Date());$('r-tarikh').value=ymd(new Date());$('w-bul
   tet.innerHTML =
     '<div class="card"><h3>⚙️ Tetapan Tracker</h3><p class="small">Bulan: <b class="vr-bl"></b> (tukar bulan di halaman Hari Ini)</p>' +
     '<label>Nama anda</label><input id="vs-n">' +
-    '<label>Sasaran UV bulan ini</label><input type="number" id="vs-t" inputmode="decimal">' +
-    '<label>UV semasa dari app VRG / Shaklee (isi sekali sebulan)</label><input type="number" id="vs-m" inputmode="decimal">' +
-    '<label>PV semasa dari app VRG / Shaklee (kosongkan = anggar dari UV)</label><input type="number" id="vs-p" inputmode="decimal">' +
-    '<p class="small">Isi UV dan PV seperti dalam akaun Shaklee. Order yang dimasukkan selepas ini akan ditambah automatik di atasnya.</p>' +
+    '<label>Sasaran GUV bulan ini</label><input type="number" id="vs-t" inputmode="decimal">' +
+    '<p class="small" style="margin-top:12px"><b>Angka dari website Shaklee</b> (Qualification Tracker dan Volume Tracker). Isi seperti yang tertera.</p>' +
+    '<div class="row"><div><label>PUV</label><input type="number" id="vs-m" inputmode="decimal"></div><div><label>GUV</label><input type="number" id="vs-g" inputmode="decimal" placeholder="= PUV"></div></div>' +
+    '<div class="row"><div><label>PPV</label><input type="number" id="vs-p" inputmode="decimal" placeholder="anggar"></div><div><label>GPV</label><input type="number" id="vs-gp" inputmode="decimal" placeholder="anggar"></div></div>' +
+    '<p class="small">GUV kosong = sama dengan PUV. PPV dan GPV kosong = dianggar dari UV × 3.4. Peratus cash rebate dikira ikut <b>GUV</b>, sama seperti website. Order yang direkod dalam app selepas ini ditambah automatik di atas angka ini.</p>' +
     '<div class="btns"><button class="btn" onclick="vrTet()">💾 Simpan Tetapan</button></div></div>' +
     '<div class="card"><h3>📂 Menu Lain</h3><div class="btns">' +
     '<button class="btn" onclick="pg(\'wang\')">💰 Duit Masuk / Keluar</button>' +
@@ -417,23 +432,25 @@ $('w-tarikh').value=ymd(new Date());$('r-tarikh').value=ymd(new Date());$('w-bul
 
   function rHari() {
     rBln();
-    const v = V(), s = stat(M), tg = Number(v.tgt[M]) || SASARAN, pct = Math.min(100, s.uv / tg * 100), lag = Math.max(0, tg - s.uv), ht = hariTinggal(M);
-    const t = tier(s.uv), nx = TIERS.find(x => s.uv < x[0]), est = s.pv * (t ? t[1] : 0) / 100;
+    const v = V(), s = stat(M), tg = Number(v.tgt[M]) || SASARAN, pct = Math.min(100, s.guv / tg * 100), lag = Math.max(0, tg - s.guv), ht = hariTinggal(M);
+    const t = tier(s.guv), nx = TIERS.find(x => s.guv < x[0]), est = s.gpv * (t ? t[1] : 0) / 100;
     let h = '<div class="vr-hero"><div class="vr-row"><div><div class="vr-hi">Hi, ' + E(v.nama || 'Najwa') + ' 🤍</div><div class="vr-cap">PROGRESS ' + label(M).toUpperCase() + '</div></div><button class="vr-pill" onclick="vrKemas()">✎ Kemas kini</button></div>' +
-      '<div class="vr-num">' + N(s.uv) + ' <small>UV</small> <span>/ ' + N(tg) + ' UV</span></div><div class="vr-bar"><i style="width:' + pct + '%"></i></div>' +
-      '<div class="vr-row"><span>' + Math.round(pct) + '% capai</span><span>Lagi ' + N(lag) + ' UV</span></div></div>';
+      '<div class="vr-num">' + N(s.guv) + ' <small>GUV</small> <span>/ ' + N(tg) + ' UV</span></div><div class="vr-bar"><i style="width:' + pct + '%"></i></div>' +
+      '<div class="vr-row"><span>' + Math.round(pct) + '% capai · PUV ' + N(s.puv) + '</span><span>Lagi ' + N(lag) + ' UV</span></div></div>';
     h += '<div class="vr-g">' +
-      '<div class="vr-c"><p>Target harian</p><h2>' + (ht ? N(lag / ht + 0.4999) : 0) + ' UV</h2><small>sehari · ' + ht + ' hari lagi</small></div>' +
-      '<div class="vr-c"><p>Cash rebate</p><h2>' + (t ? t[1] : 0) + '%</h2><small>≈ ' + R(est) + '</small></div>' +
-      '<div class="vr-c"><p>PV bulan ni</p><h2>' + N(s.pv) + '</h2><small>dari ' + s.L.length + ' order</small></div>' +
-      '<div class="vr-c"><p>Untung jualan</p><h2>' + R(s.untung) + '</h2><small>harga retail - member</small></div></div>';
+      '<div class="vr-c"><p>Target harian (GUV)</p><h2>' + (ht ? N(lag / ht + 0.4999) : 0) + ' UV</h2><small>sehari · ' + ht + ' hari lagi</small></div>' +
+      '<div class="vr-c"><p>Cash rebate</p><h2>' + (t ? t[1] : 0) + '%</h2><small class="vr-est">≈ ' + R(est) + '</small></div>' +
+      '<div class="vr-c"><p>PUV (personal)</p><h2>' + N(s.puv) + '</h2><small>PPV ' + N(s.ppv) + '</small></div>' +
+      '<div class="vr-c"><p>GUV (group)</p><h2>' + N(s.guv) + '</h2><small>GPV ' + N(s.gpv) + '</small></div>' +
+      '<div class="vr-c"><p>Untung jualan</p><h2>' + R(s.untung) + '</h2><small>harga retail - member</small></div>' +
+      '<div class="vr-c"><p>Order bulan ni</p><h2>' + s.L.length + '</h2><small>order direkod dalam app</small></div></div>';
     h += '<div class="card"><div class="vr-row"><h3 style="margin:0">Cash rebate Shaklee</h3><span class="vr-badge">' + (t ? t[1] : 0) + '% sekarang</span></div>' +
-      '<p style="margin:10px 0;font-size:14px">' + (nx ? 'Lagi <b>' + N(nx[0] - s.uv) + ' UV</b> untuk naik ke <b>' + nx[1] + '%</b>.' : 'Tahniah! Tier tertinggi dicapai 🎉') + '</p>' +
+      '<p style="margin:10px 0;font-size:14px">' + (nx ? 'Lagi <b>' + N(nx[0] - s.guv) + ' UV</b> (GUV) untuk naik ke <b>' + nx[1] + '%</b>.' : 'Tahniah! Tier tertinggi dicapai 🎉') + '</p>' +
       TIERS.map(x => {
-        const ok = s.uv >= x[0], isNx = nx && nx[0] === x[0];
+        const ok = s.guv >= x[0], isNx = nx && nx[0] === x[0];
         return '<div class="vr-t ' + (ok ? 'ok' : (isNx ? 'nx' : '')) + '"><div class="vr-ck">' + (ok ? '✓' : '') + '</div><b>' + N(x[0]) + ' UV</b><b style="flex:none">' + x[1] + '%</b><span>bonus ' + R(x[0] * RATIO * x[1] / 100) + '</span></div>';
       }).join('') +
-      '<p class="small" style="margin-top:8px">Bonus = jumlah PV × %. Contoh: 300 UV ≈ RM1,020 PV × 8% = RM81.60. Point tak dibawa ke bulan depan, jadi kejar sebelum hujung bulan. Capai 3,000 UV, automatik naik pangkat Supervisor.</p></div>';
+      '<p class="small" style="margin-top:8px">Peratus ditentukan oleh GUV (group), bukan PUV. Bonus = jumlah PV × %. Contoh: 300 UV ≈ RM1,020 PV × 8% = RM81.60. Anggaran RM di atas guna GPV × %; jumlah sebenar rujuk website Shaklee. Point tak dibawa ke bulan depan, jadi kejar sebelum hujung bulan. Capai 3,000 UV, automatik naik pangkat Supervisor.</p></div>';
     const ch = v.chal.filter(c => c.m === M).slice(0, 2);
     h += '<div class="card"><div class="vr-row"><h3 style="margin:0">Challenge bulan ni</h3><a href="#" onclick="pg(\'chal\');return false" style="color:#9b4dca;font-size:13px">Lihat semua</a></div><div style="margin-top:10px">' +
       (ch.length ? ch.map(c => chalHtml(c, s, true)).join('') : '<p class="small">Belum ada challenge. Tambah di tab Challenge.</p>') + '</div></div>';
@@ -448,7 +465,7 @@ $('w-tarikh').value=ymd(new Date());$('r-tarikh').value=ymd(new Date());$('w-bul
     const v = V(), s = stat(M);
     $('vo-dl').innerHTML = v.cust.map(c => '<option value="' + E(c.nama) + '">').join('');
     $('vo-l').innerHTML = s.L.length ?
-      '<p class="small" style="margin-bottom:8px">Jumlah order: ' + N(s.uv - s.man) + ' UV · ' + N(s.pvOrder) + ' PV · Untung ' + R(s.untung) + '</p>' +
+      '<p class="small" style="margin-bottom:8px">Jumlah order: ' + N(s.uvOrder) + ' UV · ' + N(s.pvOrder) + ' PV · Untung ' + R(s.untung) + '</p>' +
       [...s.L].sort((a, b) => a.t < b.t ? 1 : -1).map(o =>
         '<div class="item"><h4>' + E(o.nama || '-') + ' <span class="small">(' + (o.jenis === 'Jualan' ? 'Jualan' : 'Beli sendiri') + ')</span></h4>' +
         o.t + (o.item ? ' | ' + E(o.item) : '') + '<br>Retail ' + R(o.retail || 0) + ' · Member ' + R(o.member || 0) + ' · PV ' + N(o.pv || 0) + ' · <b>' + (Number(o.uv) || 0) + ' UV</b>' +
@@ -457,11 +474,11 @@ $('w-tarikh').value=ymd(new Date());$('r-tarikh').value=ymd(new Date());$('w-bul
   }
 
   function chalHtml(c, s, ringkas) {
-    const val = c.jenis === 'uv' ? s.uv : (c.jenis === 'order' ? s.L.length : (Number(c.nilai) || 0));
+    const val = c.jenis === 'uv' ? s.guv : (c.jenis === 'puv' ? s.puv : (c.jenis === 'order' ? s.L.length : (Number(c.nilai) || 0)));
     const sas = Number(c.sasaran) || 1, pct = Math.min(100, val / sas * 100), siap = val >= sas;
     return '<div class="item"><h4>' + E(c.tajuk) + (siap ? ' 🎉' : '') + '</h4>' +
       '<div class="vr-pb"><i style="width:' + pct + '%"></i></div>' +
-      '<span class="small">' + N(val) + ' / ' + N(sas) + (c.jenis === 'uv' ? ' UV' : (c.jenis === 'order' ? ' order' : '')) + (c.ganjaran ? ' · ' + E(c.ganjaran) : '') + '</span>' +
+      '<span class="small">' + N(val) + ' / ' + N(sas) + (c.jenis === 'uv' ? ' GUV' : (c.jenis === 'puv' ? ' PUV' : (c.jenis === 'order' ? ' order' : ''))) + (c.ganjaran ? ' · ' + E(c.ganjaran) : '') + '</span>' +
       (ringkas ? '' : '<div class="btns">' + (c.jenis === 'manual' ? '<button class="btn s" onclick="vrNilai(\'' + c.id + '\',1)">+1</button><button class="btn g s" onclick="vrNilai(\'' + c.id + '\',-1)">-1</button>' : '') +
         '<button class="btn d s" onclick="vrPadam(\'chal\',\'' + c.id + '\')">❌</button></div>') + '</div>';
   }
@@ -486,7 +503,9 @@ $('w-tarikh').value=ymd(new Date());$('r-tarikh').value=ymd(new Date());$('w-bul
   function rLagi() {
     rBln(); const v = V();
     $('vs-n').value = v.nama || ''; $('vs-t').value = v.tgt[M] || SASARAN; $('vs-m').value = v.man[M] || '';
+    $('vs-g').value = v.manG[M] === undefined ? '' : v.manG[M];
     $('vs-p').value = v.manPv[M] === undefined ? '' : v.manPv[M];
+    $('vs-gp').value = v.manGpv[M] === undefined ? '' : v.manGpv[M];
   }
 
   const RN = { hari: rHari, order: rOrder, chal: rChal, cust: rCust, lagi: rLagi };
@@ -503,18 +522,8 @@ $('w-tarikh').value=ymd(new Date());$('r-tarikh').value=ymd(new Date());$('w-bul
 
   window.vrM = d => { const [y, m] = M.split('-').map(Number), x = new Date(y, m - 1 + d, 1); M = x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0'); segar(); };
   window.vrPv = () => { const p = parseFloat($('vo-p').value); if (p > 0) $('vo-u').value = Math.round(p / RATIO * 10) / 10; };
-  window.vrKemas = () => {
-    const v = V();
-    const u = prompt('UV semasa untuk ' + label(M) + ' (seperti dalam app VRG / Shaklee):', v.man[M] || 0);
-    if (u === null) return;
-    const p = prompt('PV semasa (kosongkan = anggar dari UV):', v.manPv[M] === undefined ? '' : v.manPv[M]);
-    if (p === null) return;
-    const un = parseFloat(u); if (isNaN(un)) return tst('Nombor tidak sah');
-    v.man[M] = un;
-    if (p.trim() === '') delete v.manPv[M];
-    else { const pn = parseFloat(p); if (isNaN(pn)) return tst('PV tidak sah'); v.manPv[M] = pn; }
-    save(); tst('Dikemas kini 🤍');
-  };
+  // Ada 4 angka (PUV, GUV, PPV, GPV) dari website, jadi buka borang Tetapan, bukan prompt satu-satu.
+  window.vrKemas = () => { window.pg('lagi'); tst('Isi PUV, GUV, PPV, GPV ikut website Shaklee'); };
   window.vrOrder = () => {
     const v = V(), pv = parseFloat($('vo-p').value) || 0, uv = parseFloat($('vo-u').value) || (pv / RATIO), retail = parseFloat($('vo-r').value) || 0, member = parseFloat($('vo-m').value) || 0;
     if (!(pv > 0 || uv > 0 || retail > 0)) return tst('Isi harga atau PV dahulu');
@@ -542,8 +551,9 @@ $('w-tarikh').value=ymd(new Date());$('r-tarikh').value=ymd(new Date());$('w-bul
   window.vrTet = () => {
     const v = V(); v.nama = $('vs-n').value.trim();
     v.tgt[M] = parseFloat($('vs-t').value) || SASARAN; v.man[M] = parseFloat($('vs-m').value) || 0;
-    const p = $('vs-p').value.trim();
-    if (p === '') delete v.manPv[M]; else v.manPv[M] = parseFloat(p) || 0;
+    // Kosong = padam (guna anggaran). Ada nilai = guna nilai itu.
+    const set = (obj, id) => { const x = $(id).value.trim(); if (x === '') delete obj[M]; else obj[M] = parseFloat(x) || 0; };
+    set(v.manG, 'vs-g'); set(v.manPv, 'vs-p'); set(v.manGpv, 'vs-gp');
     save(); tst('Tetapan disimpan 🤍');
   };
 
